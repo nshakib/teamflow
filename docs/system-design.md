@@ -187,9 +187,45 @@ erDiagram
     USER ||--o{ REQUESTER : owns
     USER ||--o{ TASK : owns
     REQUESTER |o--o{ TASK : requests
+    USER {
+        string id PK
+        string email UK
+        string passwordHash
+        string name
+        string timezone
+        datetime createdAt
+    }
+    REQUESTER {
+        string id PK
+        string userId FK
+        string name
+        string level
+        string notes
+        datetime createdAt
+    }
+    TASK {
+        string id PK
+        string userId FK
+        string requesterId FK
+        string title
+        string description
+        string rawText
+        string source
+        string priority
+        string status
+        datetime receivedAt
+        date deadline
+        string waitingOn
+        datetime followUpAt
+        datetime completedAt
+        datetime createdAt
+        datetime updatedAt
+    }
 ```
 
 Task `requesterId` is optional, hence `|o` on the Requester side above.
+Diagram attribute types are presentational — canonical fields/types are
+SRS §6 / the Task 3 Prisma schema.
 
 **Enums (final names/values):** `RequesterLevel` =
 `SENIOR_MANAGEMENT|MANAGER|COLLEAGUE|EXTERNAL|OTHER`; `Source` =
