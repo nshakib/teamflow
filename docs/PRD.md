@@ -138,6 +138,22 @@ deadline. Task lifecycle:
 `OVERDUE` is **not** a status — it is calculated from deadline + current
 time + not completed/cancelled.
 
+Status names have **one source of truth — this PRD enum**: `INBOX`,
+`PLANNED`, `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED`. Do not use
+`TODO` or `DONE` as status names anywhere (docs, code, or API).
+
+| From | Allowed to |
+|---|---|
+| `INBOX` | `PLANNED`, `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED` |
+| `PLANNED` | `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED`, `INBOX` |
+| `IN_PROGRESS` | `WAITING`, `PLANNED`, `COMPLETED`, `CANCELLED` |
+| `WAITING` | `IN_PROGRESS`, `PLANNED`, `COMPLETED`, `CANCELLED` |
+| `COMPLETED` / `CANCELLED` | any open status (reopen), which clears `completedAt` |
+
+Validation: entering `WAITING` requires `waitingOn` and `followUpAt`.
+Leaving `WAITING` clears them in v1 (keeping them as history is a later
+refinement).
+
 ### 6.6 Daily Work Planner
 Plan today's work: which tasks to do today, in what order. In the trimmed
 v1 build this is a “Today” query/view first; a separate DailyPlan entity

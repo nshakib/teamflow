@@ -162,6 +162,21 @@ Key relationships: User 1—N Task; User 1—N Requester; Requester 1—N Task
 `OVERDUE` is derived (deadline passed AND status not COMPLETED/CANCELLED),
 never stored.
 
+Status transitions (single source of truth — the PRD enum above; never
+use `TODO` or `DONE` as status names in docs, code, or API):
+
+| From | Allowed to |
+|---|---|
+| `INBOX` | `PLANNED`, `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED` |
+| `PLANNED` | `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED`, `INBOX` |
+| `IN_PROGRESS` | `WAITING`, `PLANNED`, `COMPLETED`, `CANCELLED` |
+| `WAITING` | `IN_PROGRESS`, `PLANNED`, `COMPLETED`, `CANCELLED` |
+| `COMPLETED` / `CANCELLED` | any open status (reopen), which clears `completedAt` |
+
+Validation: entering `WAITING` requires `waitingOn` and `followUpAt`.
+Leaving `WAITING` clears them in v1 (keeping them as history is a later
+refinement).
+
 Core constraints: every Task has owner + title; linked Requester must
 belong to same user; completion records `completedAt`; FKs prevent
 orphans; provider message IDs unique per email connection (later).
@@ -178,7 +193,8 @@ before the first Task migration (Task 3).
 - Priority (`HIGH|MEDIUM|LOW`, default MEDIUM on organize) aids ordering
   with deadline/overdue state; **no automatic priority algorithm is claimed**
   in v1 — users can override order manually.
-- `WAITING` requires a reason (`waitingOn`) and should carry `followUpAt`.
+- Entering `WAITING` requires `waitingOn` and `followUpAt`; leaving
+  `WAITING` clears them in v1 (history retention is a later refinement).
 - Recurring tasks: later phase (Release 2 direction), not v1.
 - Duplicates: same request arriving via two channels should be linkable/
   dedupable by the user; no silent auto-merge in v1.
