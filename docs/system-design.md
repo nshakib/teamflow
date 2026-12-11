@@ -192,13 +192,13 @@ erDiagram
         string email UK
         string passwordHash
         string name
-        string timezone
+        string timezone "default Asia/Dhaka"
         datetime createdAt
     }
     REQUESTER {
         string id PK
         string userId FK
-        string name
+        string name "unique with userId"
         string level
         string notes
         datetime createdAt
@@ -206,18 +206,18 @@ erDiagram
     TASK {
         string id PK
         string userId FK
-        string requesterId FK
+        string requesterId FK "optional"
         string title
-        string description
-        string rawText
+        string description "optional"
+        string rawText "optional, owner-only"
         string source
         string priority
         string status
-        datetime receivedAt
-        date deadline
-        string waitingOn
-        datetime followUpAt
-        datetime completedAt
+        datetime receivedAt "default now, editable"
+        date deadline "optional, date-only"
+        string waitingOn "required if WAITING"
+        datetime followUpAt "required if WAITING"
+        datetime completedAt "optional, cleared on reopen"
         datetime createdAt
         datetime updatedAt
     }
@@ -225,7 +225,8 @@ erDiagram
 
 Task `requesterId` is optional, hence `|o` on the Requester side above.
 Diagram attribute types are presentational — canonical fields/types are
-SRS §6 / the Task 3 Prisma schema.
+SRS §6 / the Task 3 Prisma schema. Standalone version with field tables,
+enums, indexes, delete rules, and future entities: `docs/erd.md`.
 
 **Enums (final names/values):** `RequesterLevel` =
 `SENIOR_MANAGEMENT|MANAGER|COLLEAGUE|EXTERNAL|OTHER`; `Source` =
