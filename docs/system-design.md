@@ -15,11 +15,11 @@ requirement-level detail (FR-001…, fields, rules) lives in the SRS;
 first-build trimming lives in v1-scope. This file is the architecture
 view that ties them together. Where they conflict, SRS §6 (data) and
 v1-scope (build order) win for implementation; record any change here as
-a new ADR (§13).
+a new ADR (§4).
 
 ## 2. Current state snapshot (verified against this repo)
 
-**Implemented on `main`** (PR #2 skeleton, PR #1 docs; main at `4c0186f`):
+**Implemented on `main`** (PR #2 skeleton, PR #1 docs):
 
 - `apps/api` Express + TypeScript (strict) skeleton: `src/server.ts`,
   `src/app.ts`, `src/config/env.ts` (zod-validated `PORT`/`NODE_ENV`),
@@ -53,7 +53,7 @@ flowchart LR
     API -.-> JOB["Reminder job<br/>(Postgres first, Redis later)"]
 ```
 
-*Solid = exists today (API skeleton portion only). Dashed = planned.*
+Only the Express API skeleton exists. Anything labelled (planned) is not built. Dashed arrows are later phases.
 
 ## 4. Architecture decisions (ADRs)
 
@@ -152,7 +152,7 @@ other's tables. `config/db.ts` (Task 2) exports one Prisma client instance.
 - Every service function takes **`userId` as its first argument**
   (owner scoping is structural, not remembered per query).
 - Status transitions go through **one pure function `canTransition(from, to)`**
-  (single source: the PRD §6.5/SRS §6 table) — no ad-hoc status checks
+  (single source: SRS §6 Status transitions table) — no ad-hoc status checks
   scattered in routes/services.
 - Modules call other modules' **services**, never their tables/Prisma
   models directly.
@@ -273,7 +273,7 @@ Backend Tasks 0–9 then frontend (see v1-scope for the table): skeleton →
 Postgres/Prisma (no models) → schema (final field lists above) → register →
 login/cookie auth → requesters → create-task → task CRUD → scoping sweep →
 frontend (login, quick capture, inbox, today). Every task cites its
-FR-001…FR-015 IDs (SRS §3), ends with real-output acceptance checks, gets a
+FR-001–FR-015 IDs (SRS §3), ends with real-output acceptance checks, gets a
 guide PASS/FIX/STOP review, and merges only with user approval. Cut order if
 behind: deploy polish → weekly report → daily summary → requester filters
 (never auth/capture/today/waiting).
