@@ -4,7 +4,7 @@
 |---|---|
 | Version | Draft v1.0 (materialized 2026-12-11) |
 | Companion docs | `docs/PRD.md`, `docs/v1-scope.md` |
-| Status legend | **Implemented** = exists in this repo today (backend skeleton on branch `task-1-skeleton`, not yet merged to `main`). **Planned** = specified, not yet built. Never read “Planned” as done. |
+| Status legend | **Implemented** = exists in this repo today (backend skeleton + docs merged to `main` via PRs #2/#1). **Planned** = specified, not yet built. Never read “Planned” as done. |
 
 ## 1. Introduction
 
@@ -64,7 +64,7 @@ FR-005 Login issues JWT in an **httpOnly cookie**; logout clears it; `GET /auth/
 FR-006 Create/list/get/update requesters scoped to owner. Requester entity: `id, userId, name, level, notes?` where `level` ∈ `SENIOR_MANAGEMENT | MANAGER | COLLEAGUE | EXTERNAL | OTHER`. A requester with tasks cannot be deleted (archive later).
 
 ### 3.4 Tasks — core (Planned — Tasks 7–8)
-FR-007 Create task (`POST /tasks`): API requires **only `title`**; status defaults `INBOX`, `source` defaults `OTHER`; requester optional (must belong to same user), deadline optional (date only), `receivedAt` defaults to now and is editable, `rawText` optional.
+FR-007 Create task (`POST /tasks`): API requires **title and source** (channel enum §6); status defaults `INBOX`; requester optional (must belong to same user), deadline optional (date only), `receivedAt` defaults to now and is editable, `rawText` optional.
 FR-008 List/filter/get/update/delete tasks (status, requester, source channel, priority, overdue); status changes follow PRD §6.5/SRS §6 transitions incl. WAITING validation and reopen clearing `completedAt`; cross-user access always returns **404**.
 
 ### 3.5 Today, follow-ups, and reports (trimmed v1)
@@ -72,7 +72,7 @@ FR-009 Today view and waiting/follow-ups-due lists are queries over Task (deadli
 FR-010 Daily summary report (simple query + page, week 4); weekly report later. **Pending** = `INBOX+PLANNED+IN_PROGRESS+WAITING`; report days use the user's timezone.
 
 ### 3.6 Later phases
-FR-011 Quick-capture UI (prominent source/requester fields, title-only API rule, ~10-second target) — after Task 9.
+FR-011 Quick-capture UI (prominent source/requester fields, API requires title+source with last-used-source preselection in the UI, ~10-second target) — after Task 9.
 FR-012 Task Inbox UI with filters — after Task 9.
 FR-013 Email connection + AI draft extraction (approve-before-save) — later.
 FR-014 Reminders/notifications (Postgres scheduled job first; Redis later if needed) — later.
@@ -162,9 +162,9 @@ tasks only when a feature needs it.
   (`timezone` defaults to `Asia/Dhaka` per the dates decision below).
 - `Requester`: `id, userId, name, level, notes, createdAt`;
   unique `(userId, name)`.
-- `Task`: `id, userId, requesterId?, title, description?, rawText?, source, priority (LOW, MEDIUM, HIGH, URGENT), status, receivedAt, deadline? (date), waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`.
-- Indexes (v1, exactly these): `(userId, status)`, `(userId, deadline)`,
-  `(userId, followUpAt)`.
+- `Task`: `id, userId, requesterId?, title, description?, rawText?, source, priority (LOW, MEDIUM, HIGH), status, receivedAt, deadline? (date), waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`.
+- Indexes (v1): `(userId, status)`, `(userId, deadline)`,
+  `(userId, followUpAt)`, `(requesterId)`.
 - Delete behavior: Requester delete is **restricted if tasks exist**;
   User delete **cascades** (deletes all their data).
 
@@ -195,9 +195,9 @@ belong to same user; `User.email` unique; Requester unique `(userId, name)`;
 completion records `completedAt`; FKs prevent orphans; provider message
 IDs unique per email connection (later). Requester delete is restricted
 if tasks exist; User delete cascades.
-V1 indexes are exactly `(userId, status)`, `(userId, deadline)`, and
-`(userId, followUpAt)` (see final schema above); add more only with a
-measured query need.
+V1 indexes are `(userId, status)`, `(userId, deadline)`,
+`(userId, followUpAt)`, and `(requesterId)` (see final schema above);
+add more only with a measured query need.
 
 **Resolved — source vs requester:** `Task.source` is the channel only:
 `EMAIL | PHONE_CALL | VERBAL | MEETING | MESSAGING | OTHER`
@@ -220,9 +220,9 @@ prevent orphans) — no separate pending ERD decision.
 
 ## 7. Business rules
 
-- Creation: API requires only `title`; status defaults `INBOX`, `source` defaults `OTHER`; requester/deadline optional; `receivedAt` defaults now (editable); deadline is date-only in v1.
-- Priority (`LOW|MEDIUM|HIGH|URGENT`, default MEDIUM on organize) aids
-  ordering (URGENT first) with deadline/overdue state; **no automatic
+- Creation: API requires `title` and `source`; status defaults `INBOX`; requester/deadline optional; `receivedAt` defaults now (editable); deadline is date-only in v1. (UI preselects the last-used source; the API itself never defaults source.)
+- Priority (`LOW|MEDIUM|HIGH`, default MEDIUM on organize) aids
+  ordering (HIGH first) with deadline/overdue state; **no automatic
   priority algorithm is claimed** in v1 — users can override order manually.
 - Entering `WAITING` requires `waitingOn` and `followUpAt`; leaving
   `WAITING` clears them in v1 (history retention is a later refinement).
