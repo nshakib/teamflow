@@ -98,7 +98,7 @@ on the Requester side: zero-or-one Requester to zero-or-many Tasks.
 | `description` | yes | detailed capture |
 | `rawText` | yes | original request text; owner-only, never logged, deleted with task |
 | `source` | no | Enum `Source` (channel); no DB/API default (UI preselects last-used) |
-| `priority` | no | Enum `Priority`; default `MEDIUM` on organize (app rule) |
+| `priority` | no | Enum `Priority`; **DEFAULT MEDIUM at the database level** (not nullable) |
 | `status` | no | Enum `Status`; defaults `INBOX` on create |
 | `receivedAt` | no | when the request arrived; editable; default now; ≠ `createdAt` |
 | `deadline` | yes | **date only** in v1 (no time component) |
@@ -114,7 +114,7 @@ on the Requester side: zero-or-one Requester to zero-or-many Tasks.
 |---|---|
 | `RequesterLevel` | `SENIOR_MANAGEMENT`, `MANAGER`, `COLLEAGUE`, `EXTERNAL`, `OTHER` |
 | `Source` (channel only) | `EMAIL`, `PHONE_CALL`, `VERBAL`, `MEETING`, `MESSAGING`, `OTHER` |
-| `Priority` | `LOW`, `MEDIUM`, `HIGH` (default `MEDIUM`; no auto algorithm claimed) |
+| `Priority` | `LOW`, `MEDIUM`, `HIGH` (not nullable; **DEFAULT MEDIUM at database level**; no auto algorithm claimed) |
 | `Status` | `INBOX`, `PLANNED`, `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED` |
 
 Status transitions and WAITING validation: PRD §6.5 / SRS §6 table
@@ -124,11 +124,11 @@ only), never stored.
 
 ### Relationships, constraints, indexes, deletes
 
-| Relationship | Cardinality | Delete behavior |
-|---|---|---|
-| User → Requester | 1 : N (owner-scoped) | **Restrict:** a Requester with Tasks cannot be deleted (archive later) |
-| User → Task | 1 : N (owner-scoped) | **Cascade:** deleting a User deletes all their data |
-| Requester → Task | 0-or-1 : N (`requesterId` optional) | see above (restrict while tasks exist) |
+| Relationship | Delete behavior |
+|---|---|
+| User → Requester | **Cascade** |
+| User → Task | **Cascade** |
+| Requester → Task | **Blocked while tasks exist** — Prisma `onDelete: NoAction` (not Restrict), so deleting a user can cascade cleanly |
 
 Constraints (SRS §6): every Task has owner + title; a linked Requester must
 belong to the same user (cross-user `requesterId` → 404 at the API);
@@ -191,6 +191,16 @@ unique per connection.
    destructive/locking surprises); `prisma validate` passes.
 3. Later entities arrive **one small migration at a time**, each with its
    feature task — never edit applied migration history casually.
+
+### Notes for Task 3
+
+- **Acceptance test (deletes):** deleting a user with requesters and
+  tasks succeeds (cascades); deleting a requester that has tasks fails.
+- `deadline` uses Prisma `@db.Date` and is sent/received as a
+  `YYYY-MM-DD` string.
+- Requester name uniqueness is **case-sensitive**; the service **trims
+  names** before save/lookup.
+- `timezone` must be a valid **IANA** name — validated at register in Task 4.
 
 ## 5. Talking through this ERD (30 seconds)
 
