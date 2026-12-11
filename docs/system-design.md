@@ -105,7 +105,7 @@ flowchart LR
   `deadline` is **date-only** in v1; `User.timezone` (default `Asia/Dhaka`)
   drives today/overdue (`deadline < today`, open tasks only); `OVERDUE` is
   derived, never stored; `receivedAt` (editable, default now) ≠ `createdAt`.
-  Priority is `LOW|MEDIUM|HIGH|URGENT` (default MEDIUM, no auto algorithm claimed).
+  Priority is `LOW|MEDIUM|HIGH` (default MEDIUM, no auto algorithm claimed).
 - **Consequences:** “Everything senior management asked” = level filter;
   waiting-time reporting can use `receivedAt`; date-only deadlines avoid
   false precision for day-level work.
@@ -142,17 +142,37 @@ Dependency rules: modules depend on shared `common/` helpers (response,
 errors, env, db client) and on each other's **services**, never on each
 other's tables. `config/db.ts` (Task 2) exports one Prisma client instance.
 
+### Layering rules (all modules)
+
+- Call chain: **routes → controller → service → Prisma**. Routes only
+  parse/validate input and shape the envelope; controllers orchestrate;
+  services hold business logic.
+- Prisma is called **only in services** — never in routes, controllers,
+  or other modules' code.
+- Every service function takes **`userId` as its first argument**
+  (owner scoping is structural, not remembered per query).
+- Status transitions go through **one pure function `canTransition(from, to)`**
+  (single source: the PRD §6.5/SRS §6 table) — no ad-hoc status checks
+  scattered in routes/services.
+- Modules call other modules' **services**, never their tables/Prisma
+  models directly.
+
 ## 6. Key data flows
 
 1. **Authenticated create-task (Tasks 5+7, planned):** browser (cookie) →
-   auth middleware resolves `userId` → zod validates (title required only;
-   defaults INBOX/OTHER) → service verifies optional `requesterId` belongs
-   to `userId` → insert Task (`receivedAt` now unless edited, deadline date) →
-   record activity (later) → 201 envelope with the task.
-2. **Today / overdue / follow-ups due (planned query):** service computes
-   today in `User.timezone`; selects open tasks where `deadline < today`
-   (overdue) OR `deadline = today` OR `followUpAt <= now` (waiting) —
-   all scoped by `userId`, using the §7 indexes. No stored flags.
+   auth middleware resolves `userId` → zod validates (**title and source
+   required**; status defaults to `INBOX`) → service verifies optional
+   `requesterId` belongs to `userId` → insert Task (`receivedAt` now unless
+   edited, deadline date) → record activity (later) → 201 envelope with
+   the task. The UI preselects the last-used source (preselection is UI
+   convenience only — the API itself never defaults source).
+2. **Today / overdue / follow-ups due (planned query):** open means status
+   in `INBOX, PLANNED, IN_PROGRESS, WAITING`. The service computes dates in
+   `User.timezone`: **overdue** = open tasks with `deadline < today` (user
+   tz); **today** = open tasks with `deadline = today` (user tz);
+   **follow-ups due today** = open tasks with `followUpAt` before the
+   start of tomorrow in the user's timezone (includes already-due ones).
+   All scoped by `userId`, using the §7 indexes. No stored flags.
 3. **Health now → Task 2:** today `GET /health` returns static up. Task 2:
    `SELECT 1` via Prisma → 200 `db:"up"`; failure → 503 envelope
    (`Database unavailable`, errors null), process stays alive, no leak.
@@ -166,13 +186,21 @@ other's tables. `config/db.ts` (Task 2) exports one Prisma client instance.
 erDiagram
     USER ||--o{ REQUESTER : owns
     USER ||--o{ TASK : owns
-    REQUESTER ||--o{ TASK : requests
+    REQUESTER |o--o{ TASK : requests
 ```
+
+Task `requesterId` is optional, hence `|o` on the Requester side above.
+
+**Enums (final names/values):** `RequesterLevel` =
+`SENIOR_MANAGEMENT|MANAGER|COLLEAGUE|EXTERNAL|OTHER`; `Source` =
+`EMAIL|PHONE_CALL|VERBAL|MEETING|MESSAGING|OTHER`; `Priority` =
+`LOW|MEDIUM|HIGH`; `Status` =
+`INBOX|PLANNED|IN_PROGRESS|WAITING|COMPLETED|CANCELLED`.
 
 - **User:** `id, email (unique), passwordHash, name, timezone, createdAt`
 - **Requester:** `id, userId, name, level, notes, createdAt`; unique `(userId, name)`
-- **Task:** `id, userId, requesterId?, title, description?, rawText?, source, priority (LOW|MEDIUM|HIGH|URGENT), status, receivedAt, deadline? (date), waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`
-- **Indexes (v1, exactly):** `(userId,status)`, `(userId,deadline)`, `(userId,followUpAt)` — chosen from the actual inbox/today/follow-up queries; add more only on measured need.
+- **Task:** `id, userId, requesterId?, title, description?, rawText?, source, priority (LOW|MEDIUM|HIGH), status, receivedAt, deadline? (date), waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`
+- **Indexes (v1):** `(userId,status)`, `(userId,deadline)`, `(userId,followUpAt)`, `(requesterId)` — chosen from the actual inbox/today/follow-up queries; add more only on measured need.
 - **Deletes:** Requester restricted while tasks exist; User delete cascades. Normal task removal is `CANCELLED`; hard delete only for mistaken entries.
 - **Naming:** API/Prisma field names are camelCase (`waitingOn`, `followUpAt`, `receivedAt`, `rawText`); DB column mapping (if snake_case via `@map`) is a Task 3 migration detail, not a docs divergence.
 - Migrations are production code: small, reviewed, generated SQL inspected; applied history is never edited casually.
@@ -180,11 +208,12 @@ erDiagram
 ## 8. API design summary
 
 - **Contract today:** only `GET /health` exists (mounted at `/health`).
-  Planned base `/api/v1` — placement of health is an open Task 2 decision
-  (SRS §11), then kept consistent everywhere.
+  **Decided:** health stays at `/health` (unversioned) permanently;
+  feature routes mount under `/api/v1` from Task 4 (first feature route
+  is register). Do not move health under the version prefix.
 - **Envelope (implemented):** success `{success,message,data}`; error
   `{success:false,message,errors}` with `errors` always present (null by default).
-- **Error mapping:** 400 validation/malformed-JSON (from Task 4) · 401 unauthenticated · 404 unknown route **and** cross-user access · 500 generic leak-free · 503 DB unavailable on health (Task 2).
+- **Error mapping:** 400 validation/malformed-JSON — **400 carries the zod `errors` array** (from Task 4) · 401 unauthenticated · 404 unknown route **and** cross-user access · **409 conflict: duplicate email or requester name; illegal status transition** · 500 generic leak-free · 503 DB unavailable on health (Task 2).
 - **Endpoint groups:** auth, requesters, tasks (incl. status PATCH with
   PRD/SRS transition table + WAITING validation), reports, then later
   categories/daily-plans/follow-ups/notes/email/notifications per SRS §5.2.
@@ -214,6 +243,17 @@ erDiagram
   pressure; Postgres scheduled job for reminders → Redis/BullMQ only when
   volume/reliability needs a queue; indexes above cover v1 query patterns.
 
+### Testing design
+
+- **Unit tests:** pure logic first — `canTransition(from, to)` for every
+  transition-table row, plus date helpers (today/overdue in user timezone,
+  follow-ups-due boundary at start of tomorrow).
+- **Integration tests:** supertest against the Express app with a **separate
+  test database**, from **Task 4** (first real logic: register validation,
+  400 `errors` array, 409 duplicates).
+- **Task 9 sweep:** dedicated userId-scoping tests proving every route is
+  owner-scoped (frontend gate).
+
 ## 11. Deployment and environments
 
 **Today (verified locally):** in `apps/api` — `npm install`, `npm run dev`
@@ -242,18 +282,18 @@ behind: deploy polish → weekly report → daily summary → requester filters
 
 | Risk / decision | Handling |
 |---|---|
-| Capture friction (product dies if >~10s) | Title-only API, keyboard-first UI, daily-use test in week 3 |
+| Capture friction (product dies if >~10s) | Fast preselected-source UI over title+source API, keyboard-first UI, daily-use test in week 3 |
 | Two-deployable overhead (CORS/cookies) | Next rewrites proxy in dev; honest interview trade-off (ADR-001) |
 | Prisma + CommonJS/TS7 specifics (Task 2) | Follow current official docs for the installed version; driver adapter/`prisma.config.ts` only if docs require; STOP if incompatible |
-| Health route placement | Decide in Task 2, keep consistent (SRS §11) |
+| Health route placement | **Decided:** `/health` stays unversioned; feature routes mount under `/api/v1` from Task 4 (§8) |
 | AI privacy/prompt injection | Draft-only + approval + redaction + policy checks (ADR-006), later phase |
 | Agent-created files are root-owned | User-run `chown` (pending); re-check after later tasks |
 | Success measurement | PRD §8 two-week target is a target to test, not a claim |
 
 ## 14. Discussion talk track
 
-- **60-second pitch:** PRD §6.9/§8 area — start from PRD §5 workflow + the
-  two-minute explanation in `learning/` notes from the ChatGPT deep-dive.
+- **60-second pitch:** start from the PRD §5 workflow and worked example,
+  then PRD §6.9 dashboard/reports and §8 success criteria.
 - **Whiteboard four diagrams:** product workflow, this architecture,
   User–Requester–Task relations, AI draft→approve flow.
 - **Honest line:** “Designed with a PRD/SRS. Building the backend with an AI

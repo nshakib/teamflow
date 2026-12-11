@@ -114,16 +114,18 @@ scoping. In the personal version each user sees only their own data.
 (Planned; backend skeleton currently has no auth.)
 
 ### 6.2 Quick Task Capture (most important feature)
-- **Capture first, organize later (API rule):** the API requires **only
-  `title`**. Status defaults to `INBOX`, `source` (channel) defaults to
-  `OTHER`; requester and deadline are optional. `receivedAt` defaults to
+- **Capture first, organize later (API rule):** the API requires
+  **title and source** (source is the channel). Status defaults to
+  `INBOX`; requester and deadline are optional. `receivedAt` defaults to
   now and is editable — it records when the request arrived, which may
   differ from `createdAt` when captured later, and powers “how long has
   this waited?”.
 - **Quick capture UI:** prominently shows source (channel) and requester
-  so they are usually filled in, but neither blocks saving. Designed to
-  take seconds; target under ~10 seconds. Deadline is a **date only** in v1.
-- **Detailed capture:** description, priority (`LOW|MEDIUM|HIGH|URGENT`, default MEDIUM), deadline, notes, attachments.
+  so they are usually filled in quickly; the UI **preselects the last-used
+  source** (preselection is convenience only — the API still requires
+  source). Designed to take seconds; target under ~10 seconds.
+  Deadline is a **date only** in v1.
+- **Detailed capture:** description, priority (`LOW|MEDIUM|HIGH`, default MEDIUM), deadline, notes, attachments.
   (Category is deferred beyond v1 — no Category table/column in v1.)
 - New manual tasks enter the **Inbox**. Every channel above is supported
   as a manual capture source. Phone/verbal requests are captured manually
