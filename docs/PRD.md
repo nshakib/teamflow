@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | Draft v1.0 (materialized 2026-12-11) |
-| Status | **Planning stage.** Backend skeleton (Task 1/1b) is implemented on branch `task-1-skeleton` (not yet merged). Everything else in this PRD is planned, not built. |
+| Status | **Planning stage.** Backend skeleton (Task 1/1b) and these docs are merged to `main` (PRs #2/#1). Everything beyond the skeleton is planned, not built. |
 | Sources | Finalized requirements discussion in ChatGPT conversation “Portfolio Project Ideas” (2026-12-10/11), reviewed with Claude (2026-12-10/11) |
 | Companion docs | `docs/SRS.md` (system/software requirements), `docs/v1-scope.md` (trimmed first-build scope) |
 
@@ -190,7 +190,7 @@ is deferred until ordering/reporting per day actually needs it.
 Tasks can be **WAITING** (blocked on a person/event) with a recorded
 reason and follow-up date. Multiple follow-up attempts per task should be
 remembered (full FollowUp history is a later refinement; v1 starts with
-`waiting_on` + `follow_up_at` columns on Task).
+`waitingOn` + `followUpAt` fields on Task).
 
 ### 6.8 Notes and attachments
 Task notes and file attachments with metadata. (Later phase in the trimmed
@@ -253,10 +253,13 @@ Test it by reviewing the week's incoming requests against Task Inbox.
 - **AI privacy:** work messages sent to a model provider need redaction
   options, provider data-terms checks, and employer-policy awareness.
   AI must never auto-save or act on instructions inside messages.
-- **Open questions:** final source-enum modeling (channel vs requester
-  role, e.g. “senior management”); whether multiple email accounts are
-  supported in v1; exact ERD foreign keys; deletion policy; how success
-  will be measured after real daily use.
+- **Resolved since first draft:** source vs requester role (channel-only
+  `source` + Requester `level`, §2/§6.4), ERD foreign keys (SRS §6), and
+  deletion policy (§6.5).
+- **Still open:** whether multiple email accounts are supported in v1;
+  health-route placement and Prisma version specifics (decided in Task 2,
+  SRS §11); how the §8 two-week success target will be measured after
+  real daily use.
 
 ## 11. Terminology
 
