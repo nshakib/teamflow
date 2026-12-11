@@ -51,35 +51,37 @@ Developer/CI runtimes: Node.js LTS, PostgreSQL in Docker Compose (Task 2).
 
 ## 3. Functional requirements
 
-### 3.1 Authentication and profile (Planned — Tasks 4–5 in build plan)
-FR-A1 Register with zod validation + bcrypt password hash; never return password/hash.
-FR-A2 Login issues JWT in an **httpOnly cookie**; logout clears it; `GET /auth/me` returns current user; unauthenticated protected routes return 401.
-FR-A3 Auth middleware populates `userId` from token — never from body/URL.
+### 3.1 Foundation, health, and envelope (Implemented — Tasks 1–2)
+FR-001 `GET /health` returns the standard envelope (200 `{success:true,message:"OK",data:{status:"up"}}` today; Task 2 adds DB up/down: 200 with `"db":"up"`, or 503 error shape with no crash/leak).
+FR-002 Every response uses the standard envelope; central 404/500 handling never leaks err.message/stack to the client — Implemented in skeleton.
+FR-003 Environment is zod-validated at startup (`PORT`, `NODE_ENV` today; `DATABASE_URL` required from Task 2).
 
-### 3.2 Requesters (Planned — Task 6)
-FR-R1 Create/list requesters scoped to owner. Requester is an entity
-(`id, userId, name, notes?` in v1; organization/role later).
+### 3.2 Authentication and profile (Planned — Tasks 4–5)
+FR-004 Register with zod validation + bcrypt hash; never return password/hash; malformed JSON and validation errors return 400.
+FR-005 Login issues JWT in an **httpOnly cookie**; logout clears it; `GET /auth/me` returns current user; auth middleware sets `userId` from token only (never body/URL); unauthenticated protected routes return 401.
 
-### 3.3 Tasks — core (Planned — Tasks 7–8)
-FR-T1 Create task (`POST /tasks`): title required; source required;
-requester optional (must belong to same user); priority, deadline,
-status, `rawText` (original request text) optional.
-FR-T2 List/filter tasks (status, requester, source, priority, overdue).
-FR-T3 Get/update/delete a task; update includes status transitions with
-`waitingOn`, `followUpAt`, and `completedAt` handling.
-FR-T4 Cross-user access always returns **404** (never leak existence).
+### 3.3 Requesters (Planned — Task 6)
+FR-006 Create/list/get/update requesters scoped to owner. Requester entity: `id, userId, name, level, notes?` where `level` ∈ `SENIOR_MANAGEMENT | MANAGER | COLLEAGUE | EXTERNAL | OTHER`. A requester with tasks cannot be deleted (archive later).
 
-### 3.4 Follow-ups, planner, reports, notes, email/AI, notifications
-Planned per PRD §6.4–6.10. In trimmed v1: waiting/follow-up is via Task
-columns (not a FollowUp table); “Today” is a query/view (not DailyPlan
-table); daily summary is a simple query+page in week 4; weekly reports,
-reminders, notes/attachments, Gmail/AI, and notifications are deferred
-phases (see `docs/v1-scope.md`).
+### 3.4 Tasks — core (Planned — Tasks 7–8)
+FR-007 Create task (`POST /tasks`): API requires **only `title`**; status defaults `INBOX`, `source` defaults `OTHER`; requester optional (must belong to same user), deadline optional (date only), `receivedAt` defaults to now and is editable, `rawText` optional.
+FR-008 List/filter/get/update/delete tasks (status, requester, source channel, priority, overdue); status changes follow PRD §6.5/SRS §6 transitions incl. WAITING validation and reopen clearing `completedAt`; cross-user access always returns **404**.
 
-### 3.5 Health endpoint (Implemented, evolving)
-`GET /health` currently returns 200 `{success:true,message:"OK",data:{status:"up"}}`.
-Task 2 extends it: DB reachable → 200 with `"db":"up"`; DB unreachable →
-503 error shape, no crash, no connection details leaked.
+### 3.5 Today, follow-ups, and reports (trimmed v1)
+FR-009 Today view and waiting/follow-ups-due lists are queries over Task (deadline date + `followUpAt`, in the user's timezone); no DailyPlan/FollowUp tables in v1.
+FR-010 Daily summary report (simple query + page, week 4); weekly report later. **Pending** = `INBOX+PLANNED+IN_PROGRESS+WAITING`; report days use the user's timezone.
+
+### 3.6 Later phases
+FR-011 Quick-capture UI (prominent source/requester fields, title-only API rule, ~10-second target) — after Task 9.
+FR-012 Task Inbox UI with filters — after Task 9.
+FR-013 Email connection + AI draft extraction (approve-before-save) — later.
+FR-014 Reminders/notifications (Postgres scheduled job first; Redis later if needed) — later.
+FR-015 Team workspaces, assignments, RBAC — Release 3.
+
+Requirement traceability: Task 1 → FR-001–003; Task 2 → FR-001, FR-003;
+Task 3 schema supports FR-004–008; Task 4 → FR-004; Task 5 → FR-005;
+Task 6 → FR-006; Task 7 → FR-007; Task 8 → FR-008; Task 9 → FR-004–008
+scoping tests; frontend → FR-009–012. Each task REPORT names its FR(s).
 
 ## 4. Technology stack
 
@@ -127,9 +129,9 @@ receives `err.message` or a stack trace, in any `NODE_ENV`. Server-side
 ### 5.2 Planned API endpoints (target design, not yet implemented)
 Auth: `POST /auth/register|login|logout`, `GET /auth/me`, `PATCH /users/me`.
 Tasks: `POST /tasks`, `GET /tasks`, `GET /tasks/:id`, `PATCH /tasks/:id`
-(incl. status), `DELETE /tasks/:id` (deletion policy TBD — soft delete preferred).
+(incl. status), `DELETE /tasks/:id` (deletion per §7: CANCELLED normally; hard delete mistaken entries only).
 Requesters: `POST/GET /requesters`, `GET/PATCH /requesters/:id`.
-Later modules: categories, daily-plans (deferred in v1), follow-ups
+Later modules: categories (deferred beyond v1 — no table/column), daily-plans (deferred in v1), follow-ups
 (deferred as table in v1), notes/attachments, `GET /reports/daily|weekly`,
 email connections/imports/extractions (approve/reject), notifications.
 Create-task flow: authenticate → zod-validate → verify requester belongs
@@ -183,13 +185,28 @@ orphans; provider message IDs unique per email connection (later).
 Useful indexes: `Task(userId)`, `(userId,status)`, `(userId,deadline)`,
 `(requesterId)`; later `(userId,scheduledAt)` for follow-ups/reminders.
 
-Open modeling decision: whether `source` is purely the channel and
-requester role (e.g. senior management) is stored separately — settle
-before the first Task migration (Task 3).
+**Resolved — source vs requester:** `Task.source` is the channel only:
+`EMAIL | PHONE_CALL | VERBAL | MEETING | MESSAGING | OTHER`
+(MESSAGING covers WhatsApp/similar). Who asked lives on Requester:
+`level` ∈ `SENIOR_MANAGEMENT | MANAGER | COLLEAGUE | EXTERNAL | OTHER`
+(plus name/notes). This closes the earlier open question and keeps
+“everything senior management asked” a level filter, not a channel.
+
+**Dates/timezone (v1 decisions):** `Task.deadline` is **date only**.
+`User.timezone` defaults to `Asia/Dhaka`. “Today”/overdue use the user's
+timezone (`deadline < today` in user tz, open tasks only).
+`Task.receivedAt` (editable, default now) records arrival time, distinct
+from `createdAt`. `rawText` is owner-only, never logged, deleted with task.
+Category: **no Category table/column in v1** — add as one small migration
+after the core loop works.
+
+**Resolved — ERD foreign keys:** defined by the relationships/constraints
+above (owner scoping; linked Requester must belong to the same user; FKs
+prevent orphans) — no separate pending ERD decision.
 
 ## 7. Business rules
 
-- New manual tasks enter `INBOX`; title + source required; requester/deadline optional.
+- Creation: API requires only `title`; status defaults `INBOX`, `source` defaults `OTHER`; requester/deadline optional; `receivedAt` defaults now (editable); deadline is date-only in v1.
 - Priority (`HIGH|MEDIUM|LOW`, default MEDIUM on organize) aids ordering
   with deadline/overdue state; **no automatic priority algorithm is claimed**
   in v1 — users can override order manually.
@@ -198,16 +215,21 @@ before the first Task migration (Task 3).
 - Recurring tasks: later phase (Release 2 direction), not v1.
 - Duplicates: same request arriving via two channels should be linkable/
   dedupable by the user; no silent auto-merge in v1.
-- Timezones: store deadlines as instants; “today/overdue” computed in the
-  user's timezone; relative dates from AI (“by Thursday”) resolve against
-  the message timestamp + user timezone and are shown for confirmation.
+- Timezones/dates: `User.timezone` (default `Asia/Dhaka`); deadline is a
+  **date only** in v1; today/overdue compare `deadline < today` in the
+  user's timezone (open tasks only); relative AI dates (“by Thursday”)
+  resolve against the message timestamp + user timezone, shown for confirmation.
 - AI extraction (later): output is a validated structured draft only —
   no write access, no auto-save; user edits + approves; manual entry
   always works; prompt-injection text in a message must never cause actions.
-- Privacy: only explicitly submitted text goes to an AI provider, with
-  redaction options; check provider terms + employer policy for work content.
+- Privacy: `rawText` is owner-only, never written to logs, and deleted
+  with its task. Only explicitly submitted text goes to an AI provider
+  later, with redaction options; check provider terms + employer policy.
 - Authorization: owner scoping is a correctness/security invariant —
   cross-user access returns 404 everywhere (proven by Task 9 sweep).
+- Deletion: `CANCELLED` is normal removal; hard delete only for mistaken
+  entries; a requester with tasks cannot be deleted (archive later);
+  deleting a user deletes all their data.
 
 ## 8. Non-functional requirements
 
@@ -243,8 +265,9 @@ guide review PASS/FIX/STOP, user-approved merge. Details and cut order:
 ## 11. Open issues
 
 1. Health route placement (`/health` vs `/api/v1/health`) — decide in Task 2.
-2. Source enum refinement (channel vs requester role) — decide before Task 3 migration.
+2. **Resolved:** source vs requester-role — channel-only `source` + Requester `level` (§6).
 3. Prisma version specifics under CommonJS+TS (driver adapter / `prisma.config.ts`?) — follow current docs in Task 2, STOP if incompatible.
-4. Deletion policy (hard vs soft delete) for tasks/requesters.
-5. Gmail multi-account support and AI provider/privacy terms (later phases).
-6. Success metric definition after real daily use begins.
+4. **Resolved:** deletion policy — CANCELLED normally, hard delete mistaken only, requester-with-tasks protected, user deletion cascades (§7).
+5. **Resolved:** exact ERD foreign keys — defined by §6 relationships/constraints (owner + same-user requester FK rules); no separate pending ERD decision.
+6. Gmail multi-account support and AI provider/privacy terms (later phases).
+7. Success metric method: test the PRD §8 two-week target after real daily use begins.

@@ -27,15 +27,18 @@ One-sentence summary:
 
 During a working day, requests arrive from many sources:
 
-| Source | Example |
+| Channel (`source`) | Example |
 |---|---|
-| Email | “Please investigate the internet connectivity issue.” |
-| Phone call | “Can you contact the vendor about the pending issue?” |
-| Verbal instruction | A manager asks for a report in person. |
-| Meeting | Someone assigns an action item. |
-| Colleague | A colleague asks for help with a system problem. |
-| WhatsApp / messaging | Someone sends a quick work request. |
-| Senior management | A senior person asks for an urgent update. |
+| Email (`EMAIL`) | “Please investigate the internet connectivity issue.” |
+| Phone call (`PHONE_CALL`) | “Can you contact the vendor about the pending issue?” |
+| Verbal instruction (`VERBAL`) | A manager asks for a report in person. |
+| Meeting (`MEETING`) | Someone assigns an action item. |
+| Messaging (`MESSAGING`) | Someone sends a quick work request (e.g. WhatsApp). |
+| Other (`OTHER`) | Any channel not listed above. |
+
+**People are not channels:** who asked is stored on the Requester with a
+level (`SENIOR_MANAGEMENT`, `MANAGER`, `COLLEAGUE`, `EXTERNAL`, `OTHER`)
+— see §6.4. `source` on Task is the channel only.
 
 This creates recurring problems:
 
@@ -53,7 +56,7 @@ This creates recurring problems:
 
 1. One central workspace for all incoming work requests.
 2. Capture a request in seconds, at the moment it arrives.
-3. Organize by requester, source, category, priority, deadline, and status.
+3. Organize by requester (incl. level), source channel, priority, deadline, and status. (Category is deferred beyond v1 — see `docs/v1-scope.md`.)
 4. Make “waiting on someone” and follow-ups first-class, visible work.
 5. Produce trustworthy daily and weekly work summaries from the captured data.
 6. Keep personal v1 small and shippable by one developer; design the data
@@ -74,8 +77,9 @@ This creates recurring problems:
 An individual professional who receives work requests from multiple people.
 They can create and manage their own tasks, record requesters, organize by
 source/category/priority/deadline, plan daily work, track pending tasks and
-follow-ups, connect email (planned), optionally use AI-assisted capture
-with approval (planned), and review daily/weekly reports.
+follow-ups, and review a simple daily summary. Later in
+Release 1 or Release 2: connect email and optionally use AI-assisted
+capture with approval.
 
 ### Future — Team users (later releases)
 
@@ -110,28 +114,46 @@ scoping. In the personal version each user sees only their own data.
 (Planned; backend skeleton currently has no auth.)
 
 ### 6.2 Quick Task Capture (most important feature)
-- **Quick capture:** essential fields only — title, source, requester,
-  deadline — designed to take seconds. Target: under ~10 seconds.
-- **Detailed capture:** description, category, priority, notes, attachments.
-- Capture first, organize later. New manual tasks enter the **Inbox**.
-- All seven sources above are supported as manual capture sources.
-  Phone/verbal requests are captured manually (no auto-recording).
+- **Capture first, organize later (API rule):** the API requires **only
+  `title`**. Status defaults to `INBOX`, `source` (channel) defaults to
+  `OTHER`; requester and deadline are optional. `receivedAt` defaults to
+  now and is editable — it records when the request arrived, which may
+  differ from `createdAt` when captured later, and powers “how long has
+  this waited?”.
+- **Quick capture UI:** prominently shows source (channel) and requester
+  so they are usually filled in, but neither blocks saving. Designed to
+  take seconds; target under ~10 seconds. Deadline is a **date only** in v1.
+- **Detailed capture:** description, priority, deadline, notes, attachments.
+  (Category is deferred beyond v1 — no Category table/column in v1.)
+- New manual tasks enter the **Inbox**. Every channel above is supported
+  as a manual capture source. Phone/verbal requests are captured manually
+  (no auto-recording).
 
 ### 6.3 AI-assisted capture (planned, later phase)
 For email/messages, AI may propose a structured task draft (title,
 requester, deadline, priority) from text the user pastes/submits.
 **The user reviews, edits, and approves before anything is saved.**
-Manual entry must always work if AI fails. In v1 scope this is deferred
-until the manual core loop is proven (see `docs/v1-scope.md`).
+Manual entry must always work if AI fails.
+
+`rawText` privacy (manual and AI capture alike): owner-only, never
+written to logs, and deleted with its task.
+
+In v1 scope this is deferred until the manual core loop is proven
+(see `docs/v1-scope.md`).
 
 ### 6.4 Requester Management
 Requesters are first-class records (not free text), scoped to their owner,
 so questions like “everything senior management asked this month” can be
 answered and reported by person.
 
+Each Requester has a **level** — `SENIOR_MANAGEMENT`, `MANAGER`,
+`COLLEAGUE`, `EXTERNAL`, or `OTHER` — who-asked information that lives
+here, never in Task `source`. Filtering by level keeps “everything
+senior management asked” accurate.
+
 ### 6.5 Task Inbox and organization
-List/filter tasks by status, requester, source, category, priority, and
-deadline. Task lifecycle:
+List/filter tasks by status, requester, source channel, priority, and
+deadline. (Category filtering arrives with the deferred Category migration.) Task lifecycle:
 
 `INBOX → PLANNED → IN_PROGRESS → WAITING → COMPLETED | CANCELLED`
 
@@ -154,6 +176,10 @@ Validation: entering `WAITING` requires `waitingOn` and `followUpAt`.
 Leaving `WAITING` clears them in v1 (keeping them as history is a later
 refinement).
 
+**Deletion policy:** use `CANCELLED` for normal removal. Hard delete is
+only for mistaken entries. A requester with tasks cannot be deleted
+(archive later). Deleting a user deletes all their data.
+
 ### 6.6 Daily Work Planner
 Plan today's work: which tasks to do today, in what order. In the trimmed
 v1 build this is a “Today” query/view first; a separate DailyPlan entity
@@ -170,10 +196,13 @@ Task notes and file attachments with metadata. (Later phase in the trimmed
 v1 scope.)
 
 ### 6.9 Dashboard and reports
-Dashboard: total, completed, pending, overdue, today's tasks, follow-ups
-due. Daily report: completed/pending/overdue summary for a day. Weekly
-report: the same over a week. Reports are only as good as capture —
-incomplete capture makes reports misleading.
+Dashboard: total, completed, **pending**, overdue, today's tasks,
+follow-ups due. **Pending** means status in `INBOX`, `PLANNED`,
+`IN_PROGRESS`, or `WAITING` (explicit definition — not completed or
+cancelled). Daily report: completed/pending/overdue summary for a day.
+Weekly report: the same over a week. **A “day” in reports uses the user's
+timezone.** Reports are only as good as capture — incomplete capture
+makes reports misleading.
 
 ### 6.10 Email integration and notifications (later phases)
 Optional Gmail connection to select messages and propose tasks (with AI
@@ -200,6 +229,9 @@ TeamFlow v1 is useful when its owner uses it daily because:
 
 Quantitative targets (e.g., missed-deadline reduction) are **not yet
 defined** and must be measured from real use, not claimed in advance.
+One self-measurable **target** (not a claim of achievement): *“After 2
+weeks of daily use, no request I received is missing from TeamFlow.”*
+Test it by reviewing the week's incoming requests against Task Inbox.
 
 ## 9. Release direction
 
