@@ -21,7 +21,7 @@ separate toy projects, and beats a schema-first big-bang build.
 | 0 | Repo + `AGENTS.md` + git init | 1 commit on main; AGENTS.md exists |
 | 1 | Express + TypeScript skeleton, `GET /health`, env config, error handler | ✅ Done (branch `task-1-skeleton`, not yet merged): `npm run build` passes; `curl /health` 200 exact shape. Task 1b fix committed: errors always present (404/500 proven) |
 | 2 | PostgreSQL (Docker Compose, DB only) + Prisma init + connection check in `/health` | `prisma validate` ok; compose `postgres` running; health 200 `db:"up"`, and 503 shape (server alive) when DB stopped |
-| 3 | Schema **User, Requester, Task only** + enums + first migration | Migrates on fresh DB; `prisma validate` passes; every Requester/Task row has `userId` |
+| 3 | Schema **User, Requester, Task only** + enums + first migration | Migrates on fresh DB; `prisma validate` passes; every Requester/Task row has `userId`; unique email + unique `(userId,name)`; indexes `(userId,status/deadline/followUpAt)` |
 | 4 | `POST /auth/register` (zod, bcrypt, no password in response; malformed JSON + validation errors → 400) | 201 valid · 409 duplicate · password never in response |
 | 5 | Login + JWT httpOnly cookie, logout, `GET /auth/me`, auth middleware | Cookie HttpOnly; me works with cookie, 401 without |
 | 6 | `POST/GET /requesters` scoped by userId | User A cannot see user B's requesters |
@@ -56,6 +56,7 @@ page; weekly after) → Dockerfile/deploy/seed demo data.
 - **No Category in v1:** no Category table or column. Add it as one small
   migration after the core loop works (Task 3 schema is User/Requester/Task only).
 - **Pending (definition):** `INBOX + PLANNED + IN_PROGRESS + WAITING`.
+- **Final v1 schema (Task 3):** User(`id, email unique, passwordHash, name, timezone, createdAt`), Requester(`id, userId, name, level, notes, createdAt`; unique `(userId,name)`), Task(`id, userId, requesterId?, title, description?, rawText?, source, priority LOW/MEDIUM/HIGH/URGENT, status, receivedAt, deadline? date, waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`); indexes `(userId,status)`, `(userId,deadline)`, `(userId,followUpAt)`; Requester delete restricted if tasks exist, User delete cascades. Full lists in SRS §6.
 - Raw source requirements (PRD §6.2–6.3) are captured manually in v1;
   email/AI capture is a later phase behind the same Task shape.
 

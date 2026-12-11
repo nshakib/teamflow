@@ -76,7 +76,7 @@ This creates recurring problems:
 
 An individual professional who receives work requests from multiple people.
 They can create and manage their own tasks, record requesters, organize by
-source/category/priority/deadline, plan daily work, track pending tasks and
+source channel/requester/priority/deadline, plan daily work, track pending tasks and
 follow-ups, and review a simple daily summary. Later in
 Release 1 or Release 2: connect email and optionally use AI-assisted
 capture with approval.

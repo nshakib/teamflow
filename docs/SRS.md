@@ -157,6 +157,17 @@ AIExtraction, Notification.
 init with generator+datasource only. Everything else is added by later
 tasks only when a feature needs it.
 
+**Final v1 schema (for Task 3) — exact field lists:**
+- `User`: `id, email (unique), passwordHash, name, timezone, createdAt`
+  (`timezone` defaults to `Asia/Dhaka` per the dates decision below).
+- `Requester`: `id, userId, name, level, notes, createdAt`;
+  unique `(userId, name)`.
+- `Task`: `id, userId, requesterId?, title, description?, rawText?, source, priority (LOW, MEDIUM, HIGH, URGENT), status, receivedAt, deadline? (date), waitingOn?, followUpAt?, completedAt?, createdAt, updatedAt`.
+- Indexes (v1, exactly these): `(userId, status)`, `(userId, deadline)`,
+  `(userId, followUpAt)`.
+- Delete behavior: Requester delete is **restricted if tasks exist**;
+  User delete **cascades** (deletes all their data).
+
 Key relationships: User 1—N Task; User 1—N Requester; Requester 1—N Task
 (task requester optional); Task 1—N notes/attachments/activity/follow-ups
 (later). Task status lifecycle:
@@ -180,10 +191,13 @@ Leaving `WAITING` clears them in v1 (keeping them as history is a later
 refinement).
 
 Core constraints: every Task has owner + title; linked Requester must
-belong to same user; completion records `completedAt`; FKs prevent
-orphans; provider message IDs unique per email connection (later).
-Useful indexes: `Task(userId)`, `(userId,status)`, `(userId,deadline)`,
-`(requesterId)`; later `(userId,scheduledAt)` for follow-ups/reminders.
+belong to same user; `User.email` unique; Requester unique `(userId, name)`;
+completion records `completedAt`; FKs prevent orphans; provider message
+IDs unique per email connection (later). Requester delete is restricted
+if tasks exist; User delete cascades.
+V1 indexes are exactly `(userId, status)`, `(userId, deadline)`, and
+`(userId, followUpAt)` (see final schema above); add more only with a
+measured query need.
 
 **Resolved — source vs requester:** `Task.source` is the channel only:
 `EMAIL | PHONE_CALL | VERBAL | MEETING | MESSAGING | OTHER`
@@ -207,9 +221,9 @@ prevent orphans) — no separate pending ERD decision.
 ## 7. Business rules
 
 - Creation: API requires only `title`; status defaults `INBOX`, `source` defaults `OTHER`; requester/deadline optional; `receivedAt` defaults now (editable); deadline is date-only in v1.
-- Priority (`HIGH|MEDIUM|LOW`, default MEDIUM on organize) aids ordering
-  with deadline/overdue state; **no automatic priority algorithm is claimed**
-  in v1 — users can override order manually.
+- Priority (`LOW|MEDIUM|HIGH|URGENT`, default MEDIUM on organize) aids
+  ordering (URGENT first) with deadline/overdue state; **no automatic
+  priority algorithm is claimed** in v1 — users can override order manually.
 - Entering `WAITING` requires `waitingOn` and `followUpAt`; leaving
   `WAITING` clears them in v1 (history retention is a later refinement).
 - Recurring tasks: later phase (Release 2 direction), not v1.
