@@ -123,7 +123,7 @@ scoping. In the personal version each user sees only their own data.
 - **Quick capture UI:** prominently shows source (channel) and requester
   so they are usually filled in, but neither blocks saving. Designed to
   take seconds; target under ~10 seconds. Deadline is a **date only** in v1.
-- **Detailed capture:** description, priority, deadline, notes, attachments.
+- **Detailed capture:** description, priority (`LOW|MEDIUM|HIGH|URGENT`, default MEDIUM), deadline, notes, attachments.
   (Category is deferred beyond v1 — no Category table/column in v1.)
 - New manual tasks enter the **Inbox**. Every channel above is supported
   as a manual capture source. Phone/verbal requests are captured manually
@@ -157,8 +157,9 @@ deadline. (Category filtering arrives with the deferred Category migration.) Tas
 
 `INBOX → PLANNED → IN_PROGRESS → WAITING → COMPLETED | CANCELLED`
 
-`OVERDUE` is **not** a status — it is calculated from deadline + current
-time + not completed/cancelled.
+`OVERDUE` is **not** a status — it is derived when the date-only deadline
+is before today in the user's timezone and the task is not
+completed/cancelled.
 
 Status names have **one source of truth — this PRD enum**: `INBOX`,
 `PLANNED`, `IN_PROGRESS`, `WAITING`, `COMPLETED`, `CANCELLED`. Do not use

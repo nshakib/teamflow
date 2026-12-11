@@ -4,7 +4,7 @@
 |---|---|
 | Version | Draft v1.0 (materialized 2026-12-11) |
 | Companion docs | `docs/PRD.md`, `docs/v1-scope.md` |
-| Status legend | **Implemented** = exists in this repo today (backend skeleton, branches `main`/`task-1-skeleton`). **Planned** = specified, not yet built. Never read “Planned” as done. |
+| Status legend | **Implemented** = exists in this repo today (backend skeleton on branch `task-1-skeleton`, not yet merged to `main`). **Planned** = specified, not yet built. Never read “Planned” as done. |
 
 ## 1. Introduction
 
