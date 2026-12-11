@@ -25,6 +25,7 @@ SECURITY RULES
 - Every query on Requester or Task must filter by the logged-in userId.
 - userId always comes from the auth token, never from the request body or URL.
 - Never return passwordHash. Never log secrets. Never commit .env.
+- Never change global or system config (git config --global, npm -g, etc.) without asking me first.
 
 DO NOT BUILD (not allowed until I say so)
 - No frontend, no Next.js, no Redis, no AI or LLM code, no teams or workspaces,
